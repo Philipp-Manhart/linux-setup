@@ -1,0 +1,31 @@
+{
+  "groups": {
+    "group:server-admins": ["admin@example.com"]
+  },
+  "tagOwners": {
+    "tag:vps": ["group:server-admins"],
+    "tag:home-server": ["group:server-admins"]
+  },
+  "grants": [
+    {
+      "src": ["group:server-admins"],
+      "dst": ["tag:vps", "tag:home-server"],
+      "ip": ["tcp:22"]
+    }
+  ],
+  "tests": [
+    {
+      "src": "admin@example.com",
+      "accept": ["tag:vps:22", "tag:home-server:22"],
+      "deny": ["tag:vps:443", "tag:home-server:443"]
+    },
+    {
+      "src": "tag:home-server",
+      "deny": ["tag:vps:22"]
+    },
+    {
+      "src": "tag:vps",
+      "deny": ["tag:home-server:22"]
+    }
+  ]
+}

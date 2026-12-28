@@ -29,182 +29,8 @@ fedora_dev_xdg_init
 
 fedora_dev_have() { command -v "$1" >/dev/null 2>&1; }
 
-fedora_dev_mark() {
-  local label="$1" state="$2" detail="${3:-}"
-  if [[ "$state" == ok ]]; then
-    printf '%-28s ✓ %s\n' "$label" "$detail"
-  else
-    printf '%-28s ✗ %s\n' "$label" "$detail"
-    FEDORA_DEV_CHECKS_FAILED=$((FEDORA_DEV_CHECKS_FAILED + 1))
-  fi
-}
-
-fedora_dev_warn_mark() {
-  printf '%-28s ! %s\n' "$1" "$2"
-}
-
 fedora_dev_login_shell() {
   getent passwd "${USER:-$(id -un)}" 2>/dev/null | cut -d: -f7
-}
-
-fedora_dev_code_profile_exists() {
-  local profile="$1"
-  fedora_dev_have code || return 1
-  code --list-extensions --profile "$profile" >/dev/null 2>&1
-}
-
-fedora_dev_extension_installed() {
-  local profile="$1" extension="$2"
-  code --list-extensions --profile "$profile" 2>/dev/null | grep -Fxq "$extension"
-}
-
-fedora_dev_doctor() {
-  local expected_shell web_profile data_profile extension
-  local project_uri="file://$DEV_HOME"
-  local bookmark_file="${XDG_CONFIG_HOME:-$HOME/.config}/gtk-3.0/bookmarks"
-  local postgres_dir="${XDG_CONFIG_HOME:-$HOME/.config}/dev-machine/postgres"
-  local compose_file="$postgres_dir/compose.yaml"
-  local postgres_running=0
-  FEDORA_DEV_CHECKS_FAILED=0
-  expected_shell="$(fedora_dev_config_value machine expected_shell fish)"
-  web_profile="$(fedora_dev_config_value vscode web_profile 'Web Development')"
-  data_profile="$(fedora_dev_config_value vscode data_profile 'Python & Data')"
-
-  printf '\nDevelopment machine\n===================\n'
-  printf 'Config: %s\n\n' "$FEDORA_DEV_CONFIG_FILE"
-
-  fedora_dev_mark 'Machine config' ok "$FEDORA_DEV_CONFIG_FILE"
-  if [[ -d "$DEV_HOME" ]]; then fedora_dev_mark '~/Code exists' ok "$DEV_HOME"; else fedora_dev_mark '~/Code exists' fail "missing: $DEV_HOME"; fi
-  if [[ -r "$bookmark_file" ]] && grep -Fq -- "$project_uri" "$bookmark_file"; then
-    fedora_dev_mark 'Code bookmark' ok 'GNOME/GTK bookmark present'
-  else
-    fedora_dev_mark 'Code bookmark' fail 'not present'
-  fi
-
-  if [[ "$(fedora_dev_login_shell)" == "$(command -v "$expected_shell" 2>/dev/null)" ]]; then
-    fedora_dev_mark 'Fish default shell' ok "$(fedora_dev_login_shell)"
-  else
-    fedora_dev_mark 'Fish default shell' fail "expected $expected_shell"
-  fi
-
-  if id -nG "${USER:-$(id -un)}" 2>/dev/null | tr ' ' '\n' | grep -Fxq docker; then
-    fedora_dev_mark 'Docker group membership' ok 'docker'
-  else
-    fedora_dev_mark 'Docker group membership' fail 'logout/login may be required'
-  fi
-
-  if fedora_dev_have code && fedora_dev_code_profile_exists "$web_profile"; then
-    fedora_dev_mark 'VS Code profiles' ok "$web_profile"
-  else
-    fedora_dev_mark 'VS Code profiles' fail "$web_profile missing"
-  fi
-  if fedora_dev_have code && fedora_dev_code_profile_exists "$data_profile"; then
-    fedora_dev_mark 'VS Code data profile' ok "$data_profile"
-  else
-    fedora_dev_mark 'VS Code data profile' fail "$data_profile missing"
-  fi
-
-  for profile_key in web_extensions data_extensions; do
-    if [[ "$profile_key" == web_extensions ]]; then profile="$web_profile"; else profile="$data_profile"; fi
-    while IFS= read -r extension; do
-      [[ -n "$extension" ]] || continue
-      if fedora_dev_have code && fedora_dev_extension_installed "$profile" "$extension"; then
-        fedora_dev_mark "VS Code $extension" ok "$profile"
-      else
-        fedora_dev_mark "VS Code $extension" fail "$profile"
-      fi
-    done < <(fedora_dev_config_list vscode "$profile_key")
-  done
-
-  if fedora_dev_have codex; then fedora_dev_mark 'Codex reachable' ok "$(command -v codex)"; else fedora_dev_mark 'Codex reachable' fail 'codex not on PATH'; fi
-  if fedora_dev_have gh && gh auth status >/dev/null 2>&1; then fedora_dev_mark 'GitHub auth' ok 'gh is authenticated'; else fedora_dev_mark 'GitHub auth' fail 'run: linux-setup auth github'; fi
-
-  if fedora_dev_have docker && docker info >/dev/null 2>&1; then fedora_dev_mark 'Docker' ok 'daemon reachable'; else fedora_dev_mark 'Docker' fail 'daemon unavailable'; fi
-  if fedora_dev_have mise && mise which node >/dev/null 2>&1 && mise which go >/dev/null 2>&1 && mise which cargo >/dev/null 2>&1; then
-    fedora_dev_mark 'mise shims' ok 'node, go and Rust/Cargo resolve'
-  else
-    fedora_dev_mark 'mise shims' fail 'node/go/Rust do not resolve through mise'
-  fi
-  if fedora_dev_have python && fedora_dev_have uv; then
-    local python_path uv_python
-    python_path="$(command -v python)"
-    uv_python="$(uv python find 2>/dev/null || true)"
-    if [[ "$python_path" == *"/uv/python/"* ]] || [[ -n "$uv_python" && "$(readlink -f "$python_path" 2>/dev/null)" == "$(readlink -f "$uv_python" 2>/dev/null)" ]]; then
-      fedora_dev_mark 'Python from uv' ok "$python_path"
-    else
-      fedora_dev_mark 'Python from uv' fail "python=$python_path uv=$uv_python"
-    fi
-  else
-    fedora_dev_mark 'Python from uv' fail 'python or uv missing'
-  fi
-
-  if [[ -f "$compose_file" ]] && fedora_dev_have docker; then
-    docker compose --env-file "$postgres_dir/.env" -f "$compose_file" ps --status running 2>/dev/null | grep -q postgres && postgres_running=1 || true
-  fi
-  if (( postgres_running == 0 )); then fedora_dev_mark 'PostgreSQL autostart' ok 'disabled/stopped'; else fedora_dev_mark 'PostgreSQL autostart' fail 'container is running'; fi
-
-  printf '\nResult: '
-  if (( FEDORA_DEV_CHECKS_FAILED == 0 )); then printf 'all checks passed\n'; return 0; fi
-  printf '%d check(s) need attention\n' "$FEDORA_DEV_CHECKS_FAILED"
-  return 1
-}
-
-fedora_dev_diff() {
-  local expected_shell web_profile data_profile extension current desired
-  local bookmark_file="${XDG_CONFIG_HOME:-$HOME/.config}/gtk-3.0/bookmarks"
-  local postgres_dir="${XDG_CONFIG_HOME:-$HOME/.config}/dev-machine/postgres"
-  local compose_file="$postgres_dir/compose.yaml"
-  local changes=0
-  fedora_dev_xdg_init
-  expected_shell="$(fedora_dev_config_value machine expected_shell fish)"
-  web_profile="$(fedora_dev_config_value vscode web_profile 'Web Development')"
-  data_profile="$(fedora_dev_config_value vscode data_profile 'Python & Data')"
-  printf '\nDesired state diff\n==================\n'
-
-  if [[ ! -d "$DEV_HOME" ]]; then printf 'Missing:\n  %s\n' "$DEV_HOME"; changes=$((changes + 1)); fi
-  if [[ ! -r "$bookmark_file" ]] || ! grep -Fq -- "file://$DEV_HOME" "$bookmark_file"; then
-    printf 'Missing:\n  Code Files bookmark\n'
-    changes=$((changes + 1))
-  fi
-  if [[ "$(fedora_dev_login_shell)" != "$(command -v "$expected_shell" 2>/dev/null)" ]]; then
-    printf 'Misconfigured:\n  login shell = %s\n  expected    = %s\n' "$(fedora_dev_login_shell)" "$expected_shell"
-    changes=$((changes + 1))
-  fi
-  if ! id -nG "${USER:-$(id -un)}" 2>/dev/null | tr ' ' '\n' | grep -Fxq docker; then
-    printf 'Misconfigured:\n  docker group membership is missing\n'
-    changes=$((changes + 1))
-  fi
-  if ! fedora_dev_have gh || ! gh auth status >/dev/null 2>&1; then
-    printf 'Missing:\n  GitHub authentication\n'
-    changes=$((changes + 1))
-  fi
-  if [[ -f "$compose_file" ]] && docker compose --env-file "$postgres_dir/.env" -f "$compose_file" ps --status running 2>/dev/null | grep -q postgres; then
-    printf 'Misconfigured:\n  PostgreSQL is running (expected stopped by default)\n'
-    changes=$((changes + 1))
-  fi
-  for profile in "$web_profile" "$data_profile"; do
-    if ! fedora_dev_code_profile_exists "$profile"; then printf 'Missing:\n  VS Code profile: %s\n' "$profile"; changes=$((changes + 1)); fi
-  done
-  for pair in "web_extensions:$web_profile" "data_extensions:$data_profile"; do
-    local key="${pair%%:*}" profile="${pair#*:}"
-    while IFS= read -r extension; do
-      [[ -n "$extension" ]] || continue
-      if ! fedora_dev_extension_installed "$profile" "$extension"; then
-        printf 'Missing:\n  VS Code extension: %s (%s)\n' "$extension" "$profile"
-        changes=$((changes + 1))
-      fi
-    done < <(fedora_dev_config_list vscode "$key")
-  done
-  for tool in node pnpm go rust uv; do
-    desired="$(fedora_dev_config_value toolchain "$tool" '')"
-    if fedora_dev_have mise; then current="$(mise current "$tool" 2>/dev/null | head -n 1 || true)"; else current='not installed'; fi
-    if [[ -n "$desired" && "$desired" != latest && "$current" != *"$desired"* ]]; then
-      printf 'Outdated or missing:\n  %s %s → %s\n' "$tool" "$current" "$desired"
-      changes=$((changes + 1))
-    fi
-  done
-  if (( changes == 0 )); then printf 'Machine matches the configured checks.\n'; else printf '\n%d difference(s) found.\n' "$changes"; fi
-  return 0
 }
 
 fedora_dev_configure_ssh() {
@@ -259,36 +85,42 @@ fedora_dev_skills_sync() {
     return 2
   }
   source_dir="$(fedora_dev_expand_path "$(fedora_dev_config_value skills checkout "$DEV_HOME/skills")")"
-  if [[ -e "$source_dir" ]]; then
+  if [[ ${1:-} == local ]]; then
+    [[ -d "$source_dir" ]] || { echo "Missing skills directory: $source_dir" >&2; return 2; }
+  elif [[ -e "$source_dir" ]]; then
     if ! git -C "$source_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
       printf 'Skills checkout exists but is not a Git checkout: %s\n' "$source_dir" >&2
       printf 'Initialize it with the configured GitHub repository, then rerun: linux-setup skills sync\n' >&2
       return 2
     fi
+    [[ "$(git -C "$source_dir" rev-parse --show-toplevel)" == "$(realpath "$source_dir")" ]] || return 2
+    [[ "$(git -C "$source_dir" remote get-url origin)" == "$repo" && "$(git -C "$source_dir" branch --show-current)" == "$branch" ]] || {
+      echo "Skills origin or branch differs from machine.toml. Preserving checkout." >&2; return 2;
+    }
     if [[ -z "$(git -C "$source_dir" status --porcelain)" ]]; then
-      git -C "$source_dir" pull --ff-only origin "$branch"
+      git -C "$source_dir" pull --ff-only origin "$branch" || return 1
     else
       printf 'Skills checkout has local changes; preserving them and skipping GitHub pull.\n'
     fi
   else
     mkdir -p "$(dirname -- "$source_dir")"
-    git clone --branch "$branch" "$repo" "$source_dir"
+    git clone --branch "$branch" "$repo" "$source_dir" || return 1
   fi
   mkdir -p "$CODEX_SKILLS_DIR"
   while IFS= read -r -d '' skill; do
     skill="$(dirname -- "$skill")"
     target="$CODEX_SKILLS_DIR/$(basename "$skill")"
     if [[ "$mode" == symlink ]]; then
-      if [[ -e "$target" && ! -L "$target" ]]; then
+      if [[ -L "$target" && "$(readlink "$target")" != "$skill" || -e "$target" && ! -L "$target" ]]; then
         existing_backup="${target}.before-linux-setup"
         if [[ -e "$existing_backup" || -L "$existing_backup" ]]; then
           printf 'Skipped skill with existing backup: %s\n' "$(basename "$skill")" >&2
           continue
         fi
-        mv -- "$target" "$existing_backup"
+        mv -- "$target" "$existing_backup" || return 1
         printf 'Preserved existing Codex skill: %s\n' "$existing_backup"
       fi
-      ln -sfn "$skill" "$target"
+      ln -sfn "$skill" "$target" || return 1
     else
       printf 'Unsupported skills.sync_mode: %s\n' "$mode" >&2
       return 2
@@ -327,15 +159,11 @@ fedora_dev_security_check() {
   fi
   if (( ssh_bad == 0 )); then printf 'SSH private-key permissions: acceptable\n'; else printf 'SSH private-key permissions: %d key(s) need chmod 600\n' "$ssh_bad"; fi
   if fedora_dev_have docker && docker info >/dev/null 2>&1; then printf 'Docker: note that docker-group users have root-equivalent daemon access\n'; else printf 'Docker: daemon unavailable\n'; fi
-  if fedora_dev_have dnf; then
-    local update_status
-    if dnf -q check-update >/dev/null 2>&1; then update_status=0; else update_status=$?; fi
-    case "$update_status" in
-      0) printf 'Automatic updates: no pending updates detected\n' ;;
-      100) printf 'Automatic updates: pending updates exist\n' ;;
-      *) printf 'Automatic updates: unable to determine\n' ;;
-    esac
-  fi
+  printf 'DNF automatic timer: '
+  systemctl is-active dnf5-automatic.timer || true
+  printf 'DNF update policy (check drop-ins for overrides):\n'
+  grep -hE '^[[:space:]]*(apply_updates|upgrade_type)[[:space:]]*=' /usr/share/dnf5/dnf5-plugins/automatic.conf /etc/dnf/automatic.conf /etc/dnf/automatic.conf.d/*.conf 2>/dev/null || true
+
 }
 
 fedora_dev_info() {

@@ -1,0 +1,10 @@
+# managed by linux-setup
+[Unit]
+Description=Report Ubuntu patch health daily at 02:00 local time
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

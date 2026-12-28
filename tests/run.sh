@@ -126,11 +126,8 @@ test_cli_help_profiles_and_errors() {
   expect_status 2 run_cli does-not-exist || return
   assert_contains "$EXPECT_OUTPUT" 'unknown command' || return
 
-  expect_status 1 run_cli install --profile web || return
-  assert_contains "$EXPECT_OUTPUT" 'preview-only' || return
-
-  expect_status 1 run_cli update || return
-  assert_contains "$EXPECT_OUTPUT" 'not installed yet' || return
+  expect_status 0 run_cli install --profile web --dry-run || return
+  assert_contains "$EXPECT_OUTPUT" 'TypeScript' || return
 
   expect_status 1 run_cli postgres status || return
   assert_contains "$EXPECT_OUTPUT" 'not installed yet' || return
@@ -165,18 +162,21 @@ test_profile_plans_and_dry_runs() {
   write_config '~/Code' '~/.local/share/codex/skills' '~/Code/skills' 'https://example.invalid/skills.git'
 
   local profile
-  for profile in minimal web data full; do
+  for profile in minimal web data full laptop; do
     expect_status 0 run_cli plan --profile "$profile" || return
     assert_contains "$EXPECT_OUTPUT" "Installation plan: $profile" || return
     assert_contains "$EXPECT_OUTPUT" 'Rust stable' || return
   done
 
+  expect_status 0 run_cli plan --profile server || return
+  assert_contains "$EXPECT_OUTPUT" 'Ubuntu Server' || return
+  [[ "$EXPECT_OUTPUT" != *Fedora* && "$EXPECT_OUTPUT" != *Docker* ]] || fail 'server inherited desktop tools'
   expect_status 0 run_cli plan --profile web || return
   assert_contains "$EXPECT_OUTPUT" 'Node.js, pnpm, Bun' || return
-  [[ "$EXPECT_OUTPUT" != *'Python, uv and PostgreSQL'* ]] || fail 'web plan unexpectedly includes data tooling'
+  [[ "$EXPECT_OUTPUT" != *'Python and uv'* ]] || fail 'web plan unexpectedly includes data tooling'
 
   expect_status 0 run_cli plan --profile data || return
-  assert_contains "$EXPECT_OUTPUT" 'Python, uv and PostgreSQL' || return
+  assert_contains "$EXPECT_OUTPUT" 'Python and uv' || return
   [[ "$EXPECT_OUTPUT" != *'Node.js, pnpm, Bun'* ]] || fail 'data plan unexpectedly includes web tooling'
 
   expect_status 0 run_cli install --dry-run --profile minimal || return
@@ -277,6 +277,9 @@ test_skills_sync_rejects_non_git_checkout() {
   expect_status 2 run_cli skills sync || return
   assert_contains "$EXPECT_OUTPUT" 'is not a Git checkout' || return
   [[ ! -e "$active/example" ]] || fail 'non-Git checkout changed Codex skills'
+  expect_status 0 run_cli skills link-local || return
+  [[ -L "$active/example" && "$active/example/SKILL.md" -ef "$checkout/published/example/SKILL.md" ]] || fail 'local skill not linked'
+  [[ ! -e "$checkout/.git" ]] || fail 'local linking unexpectedly initialized Git'
 }
 
 test_ssh_and_desktop_commands_are_idempotent() {
@@ -318,11 +321,14 @@ test_ssh_and_desktop_commands_are_idempotent() {
 }
 
 test_generated_installer_contracts() {
-  bash -n "$REPO_ROOT/linux-setup" "$REPO_ROOT/lib/"*.sh "$REPO_ROOT/desktop/"*/apply.sh || return
+  local file
+  for file in "$REPO_ROOT/linux-setup" "$REPO_ROOT/lib/"*.sh "$REPO_ROOT/lib/modules/"*.sh "$REPO_ROOT/desktop/"*/apply.sh; do
+    bash -n "$file" || return
+  done
 
   local appearance="$TEST_ROOT/appearance.json" keybindings="$TEST_ROOT/keybindings.json"
-  awk 'f { if ($0 == "EOF") exit; print } /^cat > "\$appearance_tmp"/ { f=1; next }' "$REPO_ROOT/lib/install.sh" > "$appearance"
-  awk 'f { if ($0 == "EOF") exit; print } /^cat > "\$keybindings_tmp"/ { f=1; next }' "$REPO_ROOT/lib/install.sh" > "$keybindings"
+  awk 'f { if ($0 == "EOF") exit; print } /^cat > "\$appearance_tmp"/ { f=1; next }' "$REPO_ROOT/lib/modules/editor-settings.sh" > "$appearance"
+  awk 'f { if ($0 == "EOF") exit; print } /^cat > "\$keybindings_tmp"/ { f=1; next }' "$REPO_ROOT/lib/modules/keybindings.sh" > "$keybindings"
   jq -e '
     .["workbench.colorTheme"] == "Atom One Dark" and
     .["workbench.browser.openLocalhostLinks"] == false and
@@ -338,8 +344,8 @@ test_generated_installer_contracts() {
     any(.[]; .key == "ctrl+shift+t" and .command == "workbench.action.terminal.new") and
     any(.[]; .key == "ctrl+f" and .command == "-workbench.action.terminal.focusFind")
   ' "$keybindings" >/dev/null || fail 'shared VS Code keybindings contract failed'
-  grep -Fq '"rust@$RUST_VERSION"' "$REPO_ROOT/lib/install.sh" || fail 'Rust is not installed through mise'
-  grep -Fq 'CARGO_HOME=$XDG_DATA_HOME/cargo' "$REPO_ROOT/lib/install.sh" || fail 'Cargo is not XDG-managed'
+  grep -Fq '"rust@$RUST_VERSION"' "$REPO_ROOT/lib/modules/base.sh" || fail 'Rust is not installed through mise'
+  grep -Fq 'CARGO_HOME=$XDG_DATA_HOME/cargo' "$REPO_ROOT/lib/modules/environment.sh" || fail 'Cargo is not XDG-managed'
   [[ -d "$REPO_ROOT/assets/wallpapers" && -d "$REPO_ROOT/assets/icons" && -d "$REPO_ROOT/assets/images" ]] || fail 'asset directories are missing'
   assert_file_contains "$REPO_ROOT/assets/README.md" 'desktop wallpaper'
 }

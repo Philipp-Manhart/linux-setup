@@ -3,54 +3,70 @@ set -Eeuo pipefail
 
 readonly CLI_NAME="$(basename "$0")"
 readonly CLI_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
-readonly INSTALLER="$CLI_DIR/lib/install.sh"
+
 readonly USER_BIN="${XDG_BIN_HOME:-$HOME/.local/bin}"
 readonly VERSION_FILE="$CLI_DIR/VERSION"
 
 # shellcheck source=lib/config.sh
 source "$CLI_DIR/lib/config.sh"
-# shellcheck source=lib/plan.sh
-source "$CLI_DIR/lib/plan.sh"
 # shellcheck source=lib/commands.sh
 source "$CLI_DIR/lib/commands.sh"
+# shellcheck source=lib/plan.sh
+source "$CLI_DIR/lib/plan.sh"
 
 usage() {
   cat <<EOF
 Usage: $CLI_NAME <command> [options]
 
 Commands:
-  install              Install or reconcile the Fedora development machine
+  install              Set up Fedora, Pop!_OS or Ubuntu Server
   apply                Reconcile the machine with machine.toml
-  update               Update Fedora, mise tools, Python, Codex and PostgreSQL
+  update               Update selected packages and tools
   doctor               Verify the machine against machine.toml
   diff                 Show differences from machine.toml
   auth github          Configure GitHub OAuth, SSH and Git credentials
   auth codex           Check or start Codex login
   ssh configure        Install managed GitHub SSH defaults
   skills sync          Pull ~/Code/skills and link its skills into Codex
+  skills link-local    Link a local skills directory without Git
   desktop apply        Apply common GNOME/COSMIC integration
+  desktop updates      Apply or show laptop automatic updates ({apply|status})
   desktop wallpaper F  Set a GNOME wallpaper from an image file or asset
   firmware             Refresh metadata and list firmware updates
-  security check       Run non-mutating security baseline checks
+  cache run COMMAND    Run a command with reusable per-user dependency caches
+  server maintenance   Apply update policy without changing SSH or firewall
+  server recovery      Check Tailscale connectivity and the SSH address pin
+  security check       Audit security for the saved profile or pass --profile server
+  security heartbeat   Enable or disable the optional Ubuntu patch heartbeat
+  storage check        Inspect filesystems, TRIM and capacity (--privileged for LVM/SMART)
+  performance check    Inspect RAM, swap, schedulers and networking
+  optimize             Ubuntu tuning [--dry-run] [--zram] [--bbr] [--docker-logs]
+  benchmark            Write 64 MiB to a temporary file [--directory DIR]
   info                 Print a hardware and software inventory
   update-self          Fast-forward this checkout from its Git remote
-  postgres <command>   Manage the local PostgreSQL service
+  postgres <command>   Use a legacy pgdev installation, if present
   profiles             List available installation profiles
   plan [--profile P]   Show an installation plan without changing the system
   help                 Show this help
 
 Install options:
-  --help               Show installer help
+  --profile NAME       laptop (Fedora), pop (Pop!_OS) or server
+  --interactive        Choose and remember profile options
+  --auto-reboot        Server only, reboot for pending kernel updates
+  --no-auto-reboot     Server only, leave reboots manual (default)
+  --defaults           Reset optional choices to machine.toml defaults
+  --dry-run            Preview install or apply without changes
 
 Examples:
-  $CLI_NAME install
+  $CLI_NAME install --profile laptop --interactive
+  $CLI_NAME install --profile pop --interactive
+  $CLI_NAME install --profile server
   $CLI_NAME apply
   $CLI_NAME doctor
   $CLI_NAME diff
   $CLI_NAME auth github
   $CLI_NAME skills sync
-  $CLI_NAME postgres up
-  $CLI_NAME postgres psql
+  $CLI_NAME plan --profile server
 
 The installer must be run as a normal user and uses sudo when needed.
 EOF
@@ -61,7 +77,7 @@ die() {
   exit 1
 }
 
-[[ -f "$INSTALLER" ]] || die "cannot find $INSTALLER"
+source "$CLI_DIR/lib/install.sh"
 
 command="${1:-help}"
 if [[ $# -gt 0 ]]; then
@@ -69,51 +85,8 @@ if [[ $# -gt 0 ]]; then
 fi
 
 case "$command" in
-  install)
-    profile="$FEDORA_DEV_DEFAULT_PROFILE"
-    dry_run=0
-    while [[ $# -gt 0 ]]; do
-      case "$1" in
-        --profile)
-          [[ $# -ge 2 ]] || die '--profile requires a value'
-          profile="$2"
-          shift 2
-          ;;
-        --dry-run)
-          dry_run=1
-          shift
-          ;;
-        --help|-h)
-          exec bash "$INSTALLER" --help
-          ;;
-        *)
-          die "unknown install option: $1"
-          ;;
-      esac
-    done
-    fedora_dev_profile_valid "$profile" || die "unknown profile '$profile'; use 'linux-setup profiles'"
-    if (( dry_run )); then
-      fedora_dev_plan "$profile"
-      exit 0
-    fi
-    [[ "$profile" == full ]] || die "profile '$profile' is preview-only until the installer modules are migrated; use --dry-run"
-    exec bash "$INSTALLER"
-    ;;
-  apply)
-    [[ $# -eq 0 ]] || die "apply does not accept options; edit machine.toml and rerun it"
-    exec bash "$INSTALLER"
-    ;;
-  update)
-    helper="$USER_BIN/dev-$command"
-    [[ -x "$helper" ]] || die "'$command' is not installed yet; run '$CLI_NAME install' first"
-    exec "$helper" "$@"
-    ;;
-  doctor)
-    fedora_dev_doctor
-    ;;
-  diff)
-    [[ $# -eq 0 ]] || die "diff does not accept options"
-    fedora_dev_diff
+  install|apply|plan|doctor|diff|update)
+    run_profile "$command" "$@"
     ;;
   auth)
     subcommand="${1:-}"
@@ -134,8 +107,11 @@ case "$command" in
   skills)
     subcommand="${1:-}"
     [[ $# -gt 0 ]] && shift
-    [[ "$subcommand" == sync && $# -eq 0 ]] || die "Usage: $CLI_NAME skills sync"
-    fedora_dev_skills_sync
+    case "$subcommand:$#" in
+      sync:0) fedora_dev_skills_sync ;;
+      link-local:0) fedora_dev_skills_sync local ;;
+      *) die "Usage: $CLI_NAME skills sync | link-local" ;;
+    esac
     ;;
   desktop)
     subcommand="${1:-}"
@@ -144,6 +120,11 @@ case "$command" in
       apply)
         [[ $# -eq 0 ]] || die "Usage: $CLI_NAME desktop apply"
         fedora_dev_desktop_apply
+        ;;
+      updates)
+        [[ $# == 1 && ( $1 == apply || $1 == status ) ]] ||
+          die "Usage: $CLI_NAME desktop updates {apply|status}"
+        laptop_updates_manage "$1"
         ;;
       wallpaper)
         [[ $# -eq 1 ]] || die "Usage: $CLI_NAME desktop wallpaper <image-file>"
@@ -159,8 +140,41 @@ case "$command" in
   security)
     subcommand="${1:-}"
     [[ $# -gt 0 ]] && shift
-    [[ "$subcommand" == check && $# -eq 0 ]] || die "Usage: $CLI_NAME security check"
-    fedora_dev_security_check
+    case "$subcommand" in
+      check)
+        if [[ $# == 2 && $1 == --profile && $2 == server ]]; then
+          server_security_audit
+        elif [[ $# == 0 ]]; then
+          if [[ "$(saved_profile)" == server ]]; then server_security_audit; else fedora_dev_security_check; fi
+        else
+          die "Usage: $CLI_NAME security check [--profile server]"
+        fi
+        ;;
+      heartbeat)
+        [[ $# == 1 ]] || die "Usage: $CLI_NAME security heartbeat {enable|disable}"
+        server_heartbeat "$1"
+        ;;
+      *) die "Usage: $CLI_NAME security check [--profile server] | heartbeat {enable|disable}" ;;
+    esac
+    ;;
+  cache)
+    [[ ${1:-} == run ]] || die "Usage: $CLI_NAME cache run COMMAND [ARG...]"
+    shift
+    run_with_dependency_cache "$@"
+    ;;
+  server)
+    case "${1:-}" in
+      maintenance) shift; run_profile maintenance --profile server "$@" ;;
+      recovery)
+        [[ $# == 1 ]] || die "Usage: $CLI_NAME server recovery"
+        require_ubuntu_server
+        server_recovery_check
+        ;;
+      *) die "Usage: $CLI_NAME server {maintenance|recovery}" ;;
+    esac
+    ;;
+  storage|performance|optimize|benchmark)
+    exec /usr/bin/python3 -I "$CLI_DIR/lib/performance.py" --config "$FEDORA_DEV_CONFIG_FILE" "$command" "$@"
     ;;
   info)
     [[ $# -eq 0 ]] || die "info does not accept options"
@@ -177,26 +191,6 @@ case "$command" in
     ;;
   profiles)
     fedora_dev_print_profiles
-    ;;
-  plan)
-    profile="$FEDORA_DEV_DEFAULT_PROFILE"
-    while [[ $# -gt 0 ]]; do
-      case "$1" in
-        --profile)
-          [[ $# -ge 2 ]] || die '--profile requires a value'
-          profile="$2"
-          shift 2
-          ;;
-        --help|-h)
-          printf 'Usage: %s plan [--profile PROFILE]\n' "$CLI_NAME"
-          exit 0
-          ;;
-        *)
-          die "unknown plan option: $1"
-          ;;
-      esac
-    done
-    fedora_dev_plan "$profile"
     ;;
   help|-h|--help)
     usage

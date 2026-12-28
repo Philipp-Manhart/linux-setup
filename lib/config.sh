@@ -5,8 +5,8 @@ if [[ -n "${FEDORA_DEV_CONFIG_LOADED:-}" ]]; then
 fi
 readonly FEDORA_DEV_CONFIG_LOADED=1
 
-readonly FEDORA_DEV_DEFAULT_PROFILE="full"
-readonly FEDORA_DEV_PROFILES=(minimal web data full)
+readonly FEDORA_DEV_DEFAULT_PROFILE="laptop"
+readonly FEDORA_DEV_PROFILES=(laptop pop server minimal web data full)
 
 FEDORA_DEV_ROOT="${FEDORA_DEV_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}"
 FEDORA_DEV_CONFIG_FILE="${FEDORA_DEV_CONFIG_FILE:-$FEDORA_DEV_ROOT/machine.toml}"
@@ -82,10 +82,13 @@ fedora_dev_profile_valid() {
 
 fedora_dev_profile_description() {
   case "$1" in
-    minimal) printf '%s\n' 'Shell, Git, build tools, mise and diagnostics' ;;
-    web)     printf '%s\n' 'Minimal plus Node.js, pnpm, Bun and web tooling' ;;
-    data)    printf '%s\n' 'Minimal plus Python, uv, PostgreSQL and data tooling' ;;
-    full)    printf '%s\n' 'Complete workstation: web, data, Docker, VS Code and Codex' ;;
+    laptop) echo 'Fedora Workstation + GNOME, apps, development and Docker' ;;
+    pop)    echo 'Pop!_OS 24.04 LTS + COSMIC, apps, development and Docker' ;;
+    server) echo 'Ubuntu Server LTS, Tailscale-only administration' ;;
+    minimal) echo 'Fedora shell, Git, btop, mise and Rust stable' ;;
+    web) echo 'Minimal plus JavaScript and TypeScript' ;;
+    data) echo 'Minimal plus Python and uv' ;;
+    full) echo 'Alias for laptop' ;;
     *)       return 1 ;;
   esac
 }

@@ -1,7 +1,5 @@
-# Canonical workstation configuration. Keep secrets out of this file.
-
+# Personal defaults. Never store credentials or Brave Sync codes here.
 [machine]
-name = "linux-setup"
 expected_shell = "fish"
 desktop = "auto"
 
@@ -10,30 +8,69 @@ projects = "~/Code"
 codex_skills = "~/.local/share/codex/skills"
 
 [toolchain]
-node = "24"
-pnpm = "12"
+node = "latest"
+pnpm = "latest"
 bun = "latest"
-go = "1.27"
+go = "latest"
 rust = "stable"
 uv = "latest"
-python = "3.14"
-postgres = "18"
+python = "latest"
 
 [vscode]
 web_profile = "Web Development"
 data_profile = "Python & Data"
-web_extensions = ["openai.chatgpt", "akamud.vscode-theme-onedark", "hverlin.mise-vscode", "dbaeumer.vscode-eslint", "esbenp.prettier-vscode"]
-data_extensions = ["openai.chatgpt", "akamud.vscode-theme-onedark", "hverlin.mise-vscode", "ms-python.python", "ms-python.vscode-pylance", "ms-python.debugpy", "ms-python.vscode-python-envs", "charliermarsh.ruff", "tamasfe.even-better-toml", "mechatroner.rainbow-csv", "mathematic.vscode-pdf", "DBCode.dbcode"]
+extensions = ["philipp-manhart.datsumi", "astral-sh.ty", "tomoki1207.pdf"]
+web_extensions = ["akamud.vscode-theme-onedark", "hverlin.mise-vscode", "dbaeumer.vscode-eslint", "esbenp.prettier-vscode", "bradlc.vscode-tailwindcss"]
+data_extensions = ["akamud.vscode-theme-onedark", "hverlin.mise-vscode", "ms-python.python", "ms-python.debugpy", "ms-python.vscode-python-envs", "charliermarsh.ruff", "tamasfe.even-better-toml", "mechatroner.rainbow-csv", "marimo-team.vscode-marimo"]
 
 [skills]
-# Editable Git checkout; each directory containing SKILL.md is exposed to Codex.
 checkout = "~/Code/skills"
-# GitHub repository containing the canonical skills.
 repository = "https://github.com/Philipp-Manhart/skills.git"
 branch = "main"
 sync_mode = "symlink"
 
-[features]
-postgres_autostart = false
-desktop_integration = true
-firmware_updates = true
+[laptop]
+automatic_updates = true
+# Interactive choices are saved separately for this machine.
+cleanup = true
+utilities = false
+extensions = false
+android = false
+docker_group = false
+codex = false
+opencode = false
+extra_packages = ["fastfetch", "tree", "bat", "ripgrep", "fd-find", "fzf"]
+writer_dependencies = ["libreoffice-emailmerge", "unoconv"]
+remove = ["ibus-typing-booster", "decibels", "gnome-calendar", "snapshot", "gnome-boxes", "libreoffice-writer", "libreoffice-impress", "libreoffice-calc", "gnome-tour", "showtime", "gnome-connections", "gnome-maps", "malcontent-control", "gnome-system-monitor", "gnome-weather", "gnome-clocks", "mediawriter", "gnome-contacts", "gnome-color-manager", "gnome-logs", "gnome-calculator", "gnome-characters", "baobab"]
+
+[server]
+# Only reboot for a pending kernel update after midnight security maintenance.
+auto_reboot = false
+
+[server.storage]
+trim = "auto"                 # Use the distribution's weekly fstrim timer
+disk_health = "auto"          # SMART on physical disks only
+
+[server.memory]
+zram = "auto"                 # Recommend on small servers, enable with --zram
+zram_percent = 50
+zram_max_gb = 4
+
+[server.network]
+congestion_control = "system" # "bbr" to opt in on supported kernels
+
+[server.logging]
+journal_max_size = "auto"     # Or an integer in MiB
+retention_days = 30
+docker_logs = false
+
+[server.maintenance]
+clean_package_cache = true
+
+[server.monitoring]
+disk_warning_percent = 80
+disk_critical_percent = 90
+
+[server.exposure]
+# Host-specific ports you intentionally expose outside the tailnet, e.g. ["tcp/443"].
+allowed_ports = []

@@ -1,0 +1,18 @@
+# managed by linux-setup
+[Unit]
+Description=Check Ubuntu patch health and send an opt-in heartbeat
+Wants=network-online.target
+After=network-online.target apt-daily.service apt-daily-upgrade.service
+ConditionPathExists=/etc/linux-setup/patch-health-url
+
+[Service]
+Type=oneshot
+LoadCredential=ping-url:/etc/linux-setup/patch-health-url
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/linux-setup/patch-health.py heartbeat
+TimeoutStartSec=90s
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
