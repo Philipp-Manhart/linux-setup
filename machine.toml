@@ -39,6 +39,7 @@ android = false
 docker_group = false
 codex = false
 opencode = false
+t3_host = false
 extra_packages = ["fastfetch", "tree", "bat", "ripgrep", "fd-find", "fzf"]
 writer_dependencies = ["libreoffice-emailmerge", "unoconv"]
 remove = ["ibus-typing-booster", "decibels", "gnome-calendar", "snapshot", "gnome-boxes", "libreoffice-writer", "libreoffice-impress", "libreoffice-calc", "gnome-tour", "showtime", "gnome-connections", "gnome-maps", "malcontent-control", "gnome-system-monitor", "gnome-weather", "gnome-clocks", "mediawriter", "gnome-contacts", "gnome-color-manager", "gnome-logs", "gnome-calculator", "gnome-characters", "baobab"]
@@ -46,6 +47,7 @@ remove = ["ibus-typing-booster", "decibels", "gnome-calendar", "snapshot", "gnom
 [server]
 # Only reboot for a pending kernel update after midnight security maintenance.
 auto_reboot = false
+t3_host = false
 
 [server.storage]
 trim = "auto"                 # Use the distribution's weekly fstrim timer

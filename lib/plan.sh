@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Resolve once for preview, install, reconciliation and diagnostics.
 state_dir="$XDG_STATE_HOME/linux-setup"
-choices=(cleanup utilities extensions android docker_group codex opencode)
+choices=(cleanup utilities extensions android docker_group codex opencode t3_host)
 declare -A labels=(
   [auto_reboot]="Reboot after midnight updates when Ubuntu reports a pending kernel restart"
   [cleanup]="Remove the listed stock apps (keep Firefox if Fedora requires it)"
@@ -10,6 +10,7 @@ declare -A labels=(
   [android]="Android SDK and JDK for React Native (license prompts)"
   [docker_group]="Grant this user root-equivalent Docker group access"
   [codex]="Codex CLI, VS Code integration and personal skills"
+  [t3_host]="T3 Code background service, user lingering and remote access via T3 Connect"
   [opencode]="OpenCode CLI"
 )
 declare -A selected=()
@@ -24,13 +25,13 @@ resolve_profile() {
   profile_choices=("${choices[@]}")
   fedora_dev_profile_valid "$profile" || { echo "Unknown profile: $profile" >&2; return 2; }
   case "$profile" in
-    server) modules=(server); section=server; profile_choices=(auto_reboot)
+    server) modules=(server); section=server; profile_choices=(auto_reboot t3_host)
             option_file="$state_dir/server-options" ;;
     minimal) modules=(base shell); return ;;
     web) modules=(base shell web); return ;;
     data) modules=(base shell data); return ;;
     pop) modules=(base shell web data go pop_apps pop_docker vscode cosmic laptop_updates)
-         profile_choices=(utilities extensions android docker_group codex opencode)
+         profile_choices=(utilities extensions android docker_group codex opencode t3_host)
          option_file="$state_dir/pop-options" ;;
     full|laptop) modules=(base shell web data go apps docker vscode desktop laptop_updates) ;;
   esac
@@ -56,7 +57,7 @@ resolve_profile() {
       done
     fi
     selected[$key]=$value
-    if [[ $section == laptop && $value == true ]]; then modules+=("$key"); fi
+    if [[ $key != auto_reboot && $value == true ]]; then modules+=("$key"); fi
   done
 }
 
@@ -85,7 +86,7 @@ show_plan() {
       server) echo 'Ubuntu Server LTS • Git, btop, AppArmor, security updates, Tailscale'
               echo "Daily security updates at 00:00 local time. Automatic kernel reboot: ${selected[auto_reboot]}"
               echo 'Preserve storage layout, bound journals, clean stale APT packages and check TRIM/SMART support.'
-              echo 'Reconnect over Tailscale to enforce key-only OpenSSH and UFW. No workload installed.' ;;
+              echo 'Reconnect over Tailscale to enforce key-only OpenSSH and UFW.' ;;
       pop_apps) echo 'Brave Origin, Tailscale, LocalSend and Bazaar. COSMIC Store stays installed.' ;;
       pop_docker) echo 'Docker CE, Compose and Buildx via APT' ;;
       cosmic) echo 'COSMIC dark mode, wallpaper and German keyboard defaults' ;;

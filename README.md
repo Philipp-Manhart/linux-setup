@@ -37,6 +37,26 @@ Server security updates start daily at 00:00 in the server’s timezone. Use `--
 
 The first server pass deliberately stops before restricting an existing public SSH connection. Reconnect to the Tailscale IPv4 address with a public key and run `./linux-setup apply`. The final step requires a second, fresh login.
 
+## Add a T3 Code host
+
+On an existing machine, quit the T3 desktop app and run these as your regular user from this checkout. You need systemd, curl, tar, Python 3 and sudo.
+
+```bash
+./linux-setup t3 setup
+./linux-setup t3 status
+```
+
+Follow the sign-in link on a trusted device. Sign in with the same T3 Connect account on your phone and select the new machine under **Settings → Environments**. Install and sign in to your preferred agent CLI on each host. To check the destination, ask the agent to run `hostname` over mobile data.
+
+For a new installation, select **T3 Code background service** during `install --interactive` on laptop, Pop!_OS or server. This saves `t3_host` for future apply and doctor runs. The default is off. Server setup completes the SSH hardening checks first. Standalone `t3 setup` only configures T3 and leaves saved profile choices alone.
+
+Setup reuses the installed T3 CLI or installs the [official stable CLI](https://t3.codes/docs/install). It enables user lingering and the [background service](https://t3.codes/docs/background-service). An already configured host keeps its release, sessions and running server. The desktop app is optional. If prompted on reopening it, choose **Turn off and open**. The first tunnel check can take a minute. Use `./linux-setup t3 status` to recheck. T3 Connect grants remote control to your account, so enable approval for new devices under Sharing & access.
+
+### Optional private route and laptop power
+
+- For an independent [Tailscale connection](https://t3.codes/docs/remote-access), join both devices to the same tailnet with MagicDNS and HTTPS enabled. The full profiles install Tailscale. Run `sudo tailscale up` if needed. If you want this user to administer Tailscale, grant operator access with `sudo tailscale set --operator="$USER"`. Run `./linux-setup t3 pair` in a private terminal, review the existing port 443 routes, confirm and scan the QR code on the phone. Serve persists after pairing. Do not share the code.
+- On a laptop, run `./linux-setup t3 power` to lock on lid close while plugged in and disable GNOME idle suspend on AC. Check idle suspend separately on COSMIC. Battery and docked policies stay unchanged. Keep the laptop ventilated. After a reboot, encrypted disks may still require local unlocking.
+
 ## Hardware-aware server tuning
 
 Run `./linux-setup storage check` and `./linux-setup performance check` for read-only diagnostics. Use `./linux-setup optimize --dry-run` to preview Ubuntu server settings. The server profile applies journal limits, APT cache maintenance and supported storage services. ZRAM, BBR and Docker log changes are opt-in. See [storage and performance](SERVER.md#storage-and-performance) for options, benchmark limits and recovery.

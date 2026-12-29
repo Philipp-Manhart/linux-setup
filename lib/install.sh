@@ -4,6 +4,7 @@ source "$CLI_DIR/lib/modules/updates.sh"
 source "$CLI_DIR/lib/modules/laptop-updates.sh"
 source "$CLI_DIR/lib/modules/security-audit.sh"
 source "$CLI_DIR/lib/checks.sh"
+source "$CLI_DIR/lib/modules/t3.sh"
 source "$CLI_DIR/lib/modules/dependency-cache.sh"
 source "$CLI_DIR/lib/modules/pop-packages.sh"
 log() { printf '\n==> %s\n' "$*"; }
@@ -52,8 +53,10 @@ run_profile() {
     return
   fi
   if [[ $action == doctor || $action == diff ]]; then
-    if has_module server; then server_check; else workstation_check; fi
-    return
+    local failed=0
+    if has_module server; then server_check || failed=1; else workstation_check || failed=1; fi
+    if has_module t3_host; then t3_status || failed=1; fi
+    return "$failed"
   fi
   show_plan
   if (( preview )); then return; fi
@@ -99,7 +102,11 @@ run_profile() {
   fi
   sudo -v
   save_profile
-  if has_module server; then server_install; return; fi
+  if has_module server; then
+    server_install
+    if has_module t3_host; then t3_setup; fi
+    return
+  fi
   local work backup
   work="$(mktemp -d)"
   trap "rm -rf -- $(printf '%q' "$work")" EXIT
@@ -111,6 +118,7 @@ run_profile() {
   local module
   for module in "${modules[@]}"; do
     case "$module" in
+      t3_host) t3_setup ;;
       laptop_updates) laptop_updates_manage apply ;;
       extensions) continue ;; # Handled by the VS Code module.
       docker_group) sudo usermod -aG docker "$(id -un)" ;;

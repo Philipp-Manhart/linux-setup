@@ -37,7 +37,7 @@ cli install --profile laptop --dry-run > "$sandbox/out"
 grep -q 'Brave Origin' "$sandbox/out"
 ! grep -Eq 'Codex|Android|PostgreSQL|OpenCode' "$sandbox/out" || exit 1
 [[ ! -e "$sandbox/log" && ! -e "$sandbox/home/.local/state/linux-setup" ]]
-cli plan --interactive <<< $'n\ny\ny\nn\nn\ny\ny' > "$sandbox/out"
+cli plan --interactive <<< $'n\ny\ny\nn\nn\ny\ny\nn' > "$sandbox/out"
 grep -q 'OpenCode' "$sandbox/out"
 grep -q 'Codex' "$sandbox/out"
 ! grep -q 'Remove if safe' "$sandbox/out" || exit 1
@@ -60,7 +60,7 @@ if [[ $(id -u) != 0 && -f /etc/fedora-release ]] && command -v fish >/dev/null; 
   cli install --profile data > "$sandbox/out"
   grep -q 'uv python install 3.14.2' "$sandbox/log"
   ! grep -Eq 'typescript|docker' "$sandbox/log" || exit 1
-  cli install --profile laptop --interactive <<< $'n\ny\nn\nn\nn\nn\nn\ny' > "$sandbox/out"
+  cli install --profile laptop --interactive <<< $'n\ny\nn\nn\nn\nn\nn\nn\ny' > "$sandbox/out"
   cli apply > "$sandbox/out"
   grep -q 'lazydocker@latest' "$sandbox/log"
   grep -q 'docker-buildx-plugin' "$sandbox/log"
@@ -69,7 +69,7 @@ if [[ $(id -u) != 0 && -f /etc/fedora-release ]] && command -v fish >/dev/null; 
   [[ $(wc -l < .config/gtk-3.0/bookmarks) == 1 ]]
   mkdir -p Code/skills/nested/test
   touch Code/skills/nested/test/SKILL.md
-  cli apply --interactive <<< $'n\nn\ny\nn\nn\ny\ny\ny' > "$sandbox/out"
+  cli apply --interactive <<< $'n\nn\ny\nn\nn\ny\ny\nn\ny' > "$sandbox/out"
   grep -q 'openai.chatgpt' "$sandbox/log"
   grep -q 'akamud.vscode-theme-onedark' "$sandbox/log"
   grep -q 'opencode-ai@latest' "$sandbox/log"

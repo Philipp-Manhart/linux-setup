@@ -24,6 +24,10 @@ Commands:
   update               Update selected packages and tools
   doctor               Verify the machine against machine.toml
   diff                 Show differences from machine.toml
+  t3 setup             Install or enable a T3 Connect host for this user
+  t3 status            Check startup, T3 Connect and Tailscale Serve
+  t3 pair              Set up private Tailscale HTTPS and show a pairing QR
+  t3 power             Lock on AC lid close and disable GNOME AC idle suspend
   auth github          Configure GitHub OAuth, SSH and Git credentials
   auth codex           Check or start Codex login
   ssh configure        Install managed GitHub SSH defaults
@@ -87,6 +91,16 @@ fi
 case "$command" in
   install|apply|plan|doctor|diff|update)
     run_profile "$command" "$@"
+    ;;
+  t3)
+    [[ $# == 1 ]] || die 'Usage: ./linux-setup t3 {setup|status|pair|power}'
+    case "$1" in
+      setup) t3_setup ;;
+      status) t3_status ;;
+      pair) t3_pair ;;
+      power) t3_power ;;
+      *) die "unknown t3 option: $1" ;;
+    esac
     ;;
   auth)
     subcommand="${1:-}"
